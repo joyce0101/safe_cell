@@ -3,16 +3,18 @@
 The software side connects an AI assistant to the organizer-provided **MDP** on the station Pi, safely. We cannot change the MDP. It enforces the signed contracts, the rules and the human approvals, and it keeps doing so with every one of our services switched off. The AI only helps: it writes rulebooks, suggests commands and describes scenarios, and a person decides. The hardware lives in [`../hardware`](../hardware/README.md) and its contracts in [`../contracts`](../contracts/README.md).
 
 ```
-                         ┌──────────────── our containers (Docker, a key for each) ────────────────┐
- Qwen (Ollama) ─┐        │                                                                          │
-                ├─► backend ─► guard ──MCP/HTTPS──► MDP station (Pi) ──► press_cell (UNO, USB)      │
- Claude (API) ──┘        │       ▲  │                  ▲  │                conveyor_line (ESP32, BLE)│
- Claude Desktop/Code ────┼─MCP───┘  │ events           │  └─ signs rulebooks, enforces rules        │
-                         │          ▼                  │       approvals need a passkey on the station
-                         │      collector ◄─ polls the station's activity feed                       │
-                         │          ▲                                                                │
-                         │      console (web) ── telemetry, dry run, signals, scenarios, rulebooks   │
-                         └──────────────────────────────────────────────────────────────────────────┘
+                          +--------------------------------------------------------------+
+ Qwen (Ollama) -+        |                                                              |
+                |-> backend -> guard --MCP/HTTPS--> MDP station (Pi) -> press_cell (UNO, USB)      |
+ Claude (API) --+        |       ^  |                  ^  |                conveyor_line (ESP32, Wi-Fi)|
+ Claude Desktop/Code ----+MCP----+  | events           |  +-- signs rulebooks, enforces rules        |
+                          |          v                  |       approvals need a passkey on the station
+                          |      collector <- polls the station's activity feed                       |
+                          |          ^                                                                |
+                          |      console (web) -- telemetry, dry run, signals, scenarios, rulebooks   |
+                          +--------------------------------------------------------------+
+                          rulebooks --> desk signs --> live
+```
 ```
 
 Full as-built description: [`../docs/ARCHITECTURE_AS_BUILT.md`](../docs/ARCHITECTURE_AS_BUILT.md). Console manual: [`../docs/AUDIT_VIEWER.md`](../docs/AUDIT_VIEWER.md). Security review: [`../docs/SECURITY_REVIEW.md`](../docs/SECURITY_REVIEW.md). Hand-in material: [`../submission/`](../submission/README.md).

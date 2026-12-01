@@ -1,5 +1,12 @@
 # Safe Cell · Factory Floor
 
+[![CI](https://github.com/altcar/safe_cell/actions/workflows/ci.yml/badge.svg)](https://github.com/altcar/safe_cell/actions/workflows/ci.yml)
+[![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)](./software/docker-compose.yml)
+[![GHCR](https://img.shields.io/badge/ghcr.io-published-2496ED?logo=github)](https://github.com/altcar/safe_cell/pkgs/container/safe-cell)
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](./software/backend/requirements.txt)
+[![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+
+![Safe Cell architecture](docs/architecture.svg)
 We're building a small production cell where people and machines share the floor. An AI assistant controls the machines through MDP, which enforces the safety interlock even if the AI makes a mistake or is asked to skip it.
 
 > “The AI was told to restart the press to hit the shift target. A worker was still inside the zone. MDP said no.”
@@ -18,7 +25,7 @@ All four requirements are needed for the project to be ranked.
 
 | Requirement | Factory Floor implementation |
 | --- | --- |
-| Three adapters | USB (`press_cell`), BLE (`conveyor_line`), and Wi-Fi. |
+| Adapters | USB (`press_cell`) and Wi-Fi (`conveyor_line`, `cell_wifi`). The conveyor was converted from BLE to Wi-Fi on branch `feat/conveyor-wifi`; this leaves two adapter types, so a third adapter is still needed for core requirement 1. |
 | Safe limits | Enforce scenario limits per device (`press_cell`: press servo `0–120°`, alarm `≤1000 ms` / `2 s` rate; `conveyor_line`: `5 s` lease, `2 s` start rate, indicator RGB `≤50%`; see `contracts/README.md`). |
 | Human approval | A direct AI request to start the press requires a supervisor's passkey. The safety rule is the only automatic start route. The zone interlock applies to both routes. |
 | Safety interlock | The press and conveyor can run only while `distance_cm > 50`. At 50 cm or below, MDP stops both. |
@@ -37,7 +44,7 @@ All four requirements are needed for the project to be ranked.
 | Red LED | `7` | Running indicator (`run_led_on` / `run_led_off`) |
 | LCD 1602 (optional) | `4, 5, 8, 10, 13, A0` + contrast potentiometer on `VO` (`RW → GND`) | Live status and stop reason |
 
-### ESP32-S3 (`ble`) → `conveyor_line` (Conveyor + Andon Tower)
+### ESP32-S3 (`wifi`, TCP 3333) → `conveyor_line` (Conveyor + Andon Tower)
 
 | Component | Pin(s) | Role |
 | --- | --- | --- |
@@ -112,3 +119,10 @@ We are simulating a small factory **press + conveyor cell** managed by an AI ass
 6. **Emergency override**: A worker hits the physical E-stop button, or a supervisor triggers **Stop everything** with a Passkey—the entire cell drops to its safe state immediately.
 
 > "We don't rely on the AI to behave. Even if you tell the AI to skip safety and force a restart, MDP blocks the unsafe action before it touches the hardware—reach in and the press stops; cut the link and the conveyor shuts itself off."
+
+## Deployment
+
+- **CI**: `.github/workflows/ci.yml` runs on every push/PR — ruff lint, Python compile, software unit tests, serverless tests + demo, firmware build in the hardware toolchain container, Docker build + smoke test, and a "no secrets committed" check.
+- **Docker**: `software/docker-compose.yml` (guard :9010, collector :9200, audit-viewer :9300, backends) and `serverless/docker-compose.yml` (mdp :8090, mcp :8091, worker :8092). Build with `docker build -f software/Dockerfile -t safe-cell:ci .` or `docker build -t safe-cell-serverless ./serverless`.
+- **Secrets**: never committed. Generate with `make secrets` (software) or set env vars; MDP token goes in `software/secrets/mdp_token`.
+- **Branches**: `main` (project completion) and `feat/conveyor-wifi` (conveyor converted from BLE to Wi-Fi).

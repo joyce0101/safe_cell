@@ -11,3 +11,11 @@ __pycache__/
 software/mock_mdp/
 logs/
 hardware/.build*/
+
+
+# Runtime artifacts
+audit.jsonl
+serverless/audit.jsonl
+__pycache__/
+*.pyc
+.pytest_cache/

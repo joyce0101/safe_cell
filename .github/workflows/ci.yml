@@ -1,10 +1,11 @@
-name: ci
+name: CI
 on:
   push:
+    branches: [main, 'feat/*']
   pull_request:
 
 jobs:
-  test:
+  software:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -15,10 +16,17 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r software/backend/requirements.lock pyserial
+          pip install -r serverless/requirements.txt
+      - name: Lint (serverless)
+        run: ruff check serverless
       - name: Compile the Python
-        run: python -m compileall -q software/guard software/collector software/audit_viewer software/mdp_client software/backend software/mcp_server hardware/tools
-      - name: Unit tests
+        run: python -m compileall -q software/guard software/collector software/audit_viewer software/mdp_client software/backend software/mcp_server hardware/tools serverless
+      - name: Unit tests (software)
         run: python -m unittest discover -s software/tests
+      - name: Unit tests (serverless)
+        run: python -m pytest serverless/tests -v
+      - name: Demo (serverless)
+        run: python serverless/demo.py
       - name: Create placeholder secrets and validate every compose profile
         working-directory: software
         run: |
@@ -38,3 +46,63 @@ jobs:
         run: |
           docker build -t safe_cell_hw hardware
           docker run --rm -v "$PWD":/workspace -w /workspace/hardware safe_cell_hw make build-all
+
+  serverless:
+    runs-on: ubuntu-latest
+    needs: software
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t safe-cell-serverless ./serverless
+      - name: Smoke test
+        run: |
+          docker run -d --name sc -p 8099:8000 safe-cell-serverless
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8099/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8099/health
+          docker stop sc && docker rm sc
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [software, serverless]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/conveyor-wifi')
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push software image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./software/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/safe-cell:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/safe-cell:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Safe Cell software stack
+            org.opencontainers.image.licenses=MIT
+      - name: Build and push serverless image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./serverless
+          file: ./serverless/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/safe-cell-serverless:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/safe-cell-serverless:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Safe Cell serverless worker (mock MDP + MCP + passkey + audit)
+            org.opencontainers.image.licenses=MIT
